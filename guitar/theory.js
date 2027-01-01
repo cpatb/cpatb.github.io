@@ -52,6 +52,10 @@ const T = (() => {
   const eq = (a, b) => a[0] === b[0] && a[1] === b[1];
   const steps = n => n === 1 ? "one half step" : n + " half steps";
   const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+  // Guitar music is written an octave above how it sounds, so written E5 is the open high E.
+  const written = w => 12 * +w.slice(-1) + pc(w.slice(0, -1));
+  const SCALE = [0, 2, 4, 5, 7, 9, 11];
+  const major = root => SCALE.map(i => above(root, i));
   // Eighth-note slots in a bar: 0 is "1", 1 is "the and of 1", 2 is "2".
   const slot = i => i % 2 ? `the and of ${(i - 1) / 2 + 1}` : String(i / 2 + 1);
   // Match taps to the hits they were meant for. Times are in seconds, offsets come back in ms (negative is early).
@@ -66,6 +70,6 @@ const T = (() => {
     return { hits: out, extra };
   }
   const median = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
-  return { slot, judge, median, OPEN, STR, SHARP, TWIN, WAY, KIND, TONE, SHAPE, midi, pc, name, hz, above, notes, cells, role, eq, steps, list };
+  return { written, SCALE, major, slot, judge, median, OPEN, STR, SHARP, TWIN, WAY, KIND, TONE, SHAPE, midi, pc, name, hz, above, notes, cells, role, eq, steps, list };
 })();
 if (typeof module !== "undefined") module.exports = T;

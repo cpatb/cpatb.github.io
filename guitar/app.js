@@ -17,7 +17,7 @@
   let R = null, Q = null, st = null, tok = 0, until = 0, beatRun = null, tuning = null, F = { lo: 1, root: null, cell: null, ch: null };
 
   // ---- sound
-  function quiet() { tok++; until = 0; Sound.hush(); if (st) st.show = null; clearInterval(tuning && tuning.t); tuning = null; }
+  function quiet() { tok++; until = 0; Sound.hush(); if (st) st.show = st.at = null; clearInterval(tuning && tuning.t); tuning = null; }
   function play(ev, bpm = 92, done) {
     if (!ev || !ev.length) return;
     quiet();
@@ -25,11 +25,11 @@
     let t = 0;
     for (const e of ev) {
       Sound.notes(e.c, t0 + t * sec, e.up);
-      if (e.show) setTimeout(() => { if (me === tok && st) { st.show = e.show; st.saying = e.say; neck(); say(); } }, (t * sec + .08) * 1000);
+      if (e.show || e.at != null) setTimeout(() => { if (me === tok && st) { st.show = e.show; st.at = e.at; st.saying = e.say; neck(); say(); } }, (t * sec + .08) * 1000);
       t += e.b;
     }
     until = t0 + t * sec;
-    setTimeout(() => { if (me === tok) { until = 0; if (st && st.show) { st.show = null; st.saying = null; neck(); say(); } if (done) done(); } }, (t * sec + .2) * 1000);
+    setTimeout(() => { if (me === tok) { until = 0; if (st && (st.show || st.at != null)) { st.show = st.saying = st.at = null; neck(); say(); } if (done) done(); } }, (t * sec + .2) * 1000);
   }
   // What each letter of a rhythm sounds like in the demos.
   const HIT = { Tap: [[3, 0]], Down: cells("Em"), Up: cells("Em").slice(3), Bass: [[1, 3]], Strum: cells("C").slice(2), Thumb: [[0, 0]], Fingers: [[4, 0], [5, 0]] };
@@ -43,7 +43,7 @@
   }
 
   // ---- the neck
-  function neckHTML({ lo = 1, n = 5, letters, small, marks = [] }) {
+  function neckHTML({ lo = 1, n = 5, letters, small, staff, marks = [] }) {
     const cols = S.lefty ? [5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5], rows = [0, ...Array.from({ length: n }, (_, i) => lo + i)], W = [7, 6, 5, 4, 3, 2];
     let h = "";
     for (const f of rows) cols.forEach((s, x) => {
@@ -53,7 +53,7 @@
       h += `<button data-c="${s},${f}" class="${f ? "" : "o" + (lo > 1 ? " gap" : "")}${dot ? " dot" : ""}" style="--w:${W[s]}px" aria-label="${esc(label)}">${m ? `<i class="${m.k}">${esc(m.l)}</i>` : ""}</button>`;
     });
     const head = cols.map(s => `<span>${letters ? STR[s].slice(-1) : ""}</span>`).join("");
-    return `<div class="neck${small ? " small" : ""}" style="--rows:${rows.length}"><div class="hd" aria-hidden="true">${head}</div><div class="no" aria-hidden="true">${rows.map(f => `<span>${f || ""}</span>`).join("")}</div><div class="fb" role="group" aria-label="Guitar neck">${h}</div></div>`;
+    return `<div class="neck${staff ? " with" : small ? " small" : ""}" style="--rows:${rows.length};--staff:${Math.round(staff || 0)}px"><div class="hd" aria-hidden="true">${head}</div><div class="no" aria-hidden="true">${rows.map(f => `<span>${f || ""}</span>`).join("")}</div><div class="fb" role="group" aria-label="Guitar neck">${h}</div></div>`;
   }
   const nameOf = c => Q.name ? Q.name(c) : name(midi(c));
   function marksNow() {
@@ -72,9 +72,11 @@
   }
   const spots = () => { const a = []; for (let f = 0; f <= (Q.lo || 1) + (Q.n || 5) - 1; f++) if (!f || f >= (Q.lo || 1)) for (let s = 0; s < 6; s++) a.push([s, f]); return Q.only || a; };
   function neck() {
-    const hide = Q.k === "beat" || Q.beat || Q.plain && st.ph !== "done" || Q.ear && st.ph !== "done" && !st.show;
+    const sheet = Q.staff && Staff.draw(Q.staff(st)), tall = sheet ? sheet.h * Math.min(400, $("say").clientWidth || 358) : 0;
+    $("sf").hidden = !sheet; if (sheet) $("sf").innerHTML = sheet.html;
+    const hide = Q.noNeck || Q.k === "beat" || Q.beat || Q.plain && st.ph !== "done" || Q.ear && st.ph !== "done" && !st.show;
     $("bd").hidden = !!(hide || (Q.plain && !Q.after));
-    if (!$("bd").hidden) $("bd").innerHTML = neckHTML({ lo: Q.lo, n: Q.n, letters: Q.letters || st.ph === "done" || Q.ear, small: Q.k === "pick" || Q.k === "real" && Q.n > 5, marks: marksNow() });
+    if (!$("bd").hidden) $("bd").innerHTML = neckHTML({ lo: Q.lo, n: Q.n, letters: Q.letters || st.ph === "done" || Q.ear, small: Q.k === "pick" || Q.k === "real" && Q.n > 5, staff: tall, marks: marksNow() });
   }
 
   // ---- lessons
@@ -95,7 +97,7 @@
     Q = it.q(it.v[k]);
     st = { ph: "ask", miss: 0, sel: [], bad: [], step: 0, got: null, msg: "", vi: k, no: [], tries: 0, tip: !!it.h && !m };
     draw();
-    if (Q.ear || Q.k === "echo" || Q.rhythm && Q.a.includes("&") || Q.rhythm && Q.t.startsWith("Which")) hear();
+    if (Q.ear || Q.k === "echo" && !Q.read || Q.rhythm && Q.a.includes("&") || Q.rhythm && Q.t.startsWith("Which")) hear();
   }
   function miss(msg, bad) { st.miss++; st.msg = msg; st.bad = bad || []; if (st.miss > 1) st.tip = true; draw(); }
   function solve(msg) {
@@ -126,7 +128,7 @@
     } else if (Q.k === "echo") {
       const want = Q.seq[st.step], d = midi(c) - midi(want);
       if (!d) { st.step++; st.bad = []; st.msg = ""; if (st.step === Q.seq.length) solve(Q.why); else draw(); }
-      else miss(st.step ? `Too ${d > 0 ? "high" : "low"}. Note ${st.step + 1} is ${d > 0 ? "lower" : "higher"} than that.` : "Start with the marked note.", [c]);
+      else miss(Q.bad ? Q.bad(c, st.step) : st.step ? `Too ${d > 0 ? "high" : "low"}. Note ${st.step + 1} is ${d > 0 ? "lower" : "higher"} than that.` : "Start with the marked note.", [c]);
     }
   }
   function choose(o) {
@@ -164,8 +166,8 @@
     $("tx").textContent = done ? st.msg : [st.msg || Q.x, st.tip ? Q.tip : "", st.miss > 2 && Q.k === "tap" ? "It's the blinking one." : ""].filter(Boolean).join(" ");
   }
   function answers() {
-    const o = (Q.opts || []).filter(x => st.ph === "ask" || x === Q.a);
-    $("s-play").className = Q.k;
+    const o = Q.cols || st.ph === "done" && Q.staff && Q.after ? [] : (Q.opts || []).filter(x => st.ph === "ask" || x === Q.a);
+    $("s-play").className = Q.k + (Q.staff ? " staffed" : "");
     $("an").className = o.length === 1 || o.some(x => x.length > 16) ? "wide" : "";
     $("an").innerHTML = o.map(x => `<button data-o="${esc(x)}" class="${st.ph === "done" && x === Q.a ? "y" : st.no.includes(x) ? "n" : ""}" ${st.ph === "done" || st.no.includes(x) ? "disabled" : ""}>${esc(x)}</button>`).join("");
   }
@@ -173,7 +175,7 @@
     const done = st.ph === "done", k = Q.k, he = $("he"), nx = $("nx");
     he.hidden = k === "try" ? !done : !(Q.hear || Q.rhythm || k === "beat") || !done && Q.pre && !Q.pre.length || !!beatRun;
     if (k === "try" && !(Q.after && Q.after.hear)) he.hidden = true;
-    he.textContent = k === "real" ? (until ? "Stop" : "Play") : Q.ear || k === "echo" ? "Hear it again" : "Hear it";
+    he.textContent = k === "real" ? (until ? "Stop" : "Play") : Q.ear || k === "echo" && !Q.read ? "Hear it again" : "Hear it";
     nx.hidden = !done && (k === "try" || k === "tap" || k === "pick" || k === "echo");
     nx.disabled = !done && k === "many" && !st.sel.length;
     nx.textContent = done ? "Next" : k === "many" ? "Done" : k === "real" ? "Next" : k === "beat" ? (beatRun ? "Stop" : st.tries ? "Try again" : "Start") : "Next";
@@ -185,7 +187,7 @@
     $("nm").textContent = R.set ? R.set.n : "Review";
     $("bl").textContent = `${ok} of ${all.length} on the first try.`;
     $("dt").innerHTML = R.res.map(r => `<i class="${r}"></i>`).join("");
-    $("bd").hidden = true; $("rh").hidden = true; $("an").innerHTML = "";
+    $("bd").hidden = $("rh").hidden = $("sf").hidden = true; $("an").innerHTML = "";
     $("mv").textContent = R.set ? "You finished this one." : "Nothing else is due today.";
     $("tx").textContent = ok < all.length ? "The ones you missed come back under Review tomorrow, then after 3 days, a week and three weeks." : R.set ? "You got all of them." : "Each one comes back later than it did last time.";
     $("sk").hidden = true; $("he").hidden = !R.set; $("he").textContent = "Do it again"; $("nx").hidden = false; $("nx").disabled = false; $("nx").textContent = R.set && !last ? "Next lesson" : "Menu";
@@ -326,6 +328,7 @@
   $("dn").onclick = () => { F.lo = { 8: 4, 4: 1 }[F.lo] || 1; free(); };
   $("up").onclick = () => { F.lo = { 1: 4, 4: 8 }[F.lo] || 8; if (F.ch) F.ch = null; free(); };
   $("an").onclick = e => { const b = e.target.closest("[data-o]"); if (b) choose(b.dataset.o); };
+  $("sf").onclick = e => { const b = e.target.closest("[data-o]"); if (b) choose(b.dataset.o); };
   $("nx").onclick = next; $("he").onclick = hear;
   $("sk").onclick = () => { st.miss = Math.max(1, st.miss); solve("It comes back tomorrow. " + Q.why); };
   $("pd").addEventListener("pointerdown", e => { const b = e.target.closest("[data-p]"); if (b) { e.preventDefault(); pad(b.dataset.p, e.timeStamp); } });
@@ -353,7 +356,7 @@
       const i = { " ": 0, ArrowLeft: 0, f: 0, ArrowRight: 1, j: 1 }[e.key];
       if (i != null && (beatRun || e.key !== " ") && Q.pads[i]) { e.preventDefault(); pad(Q.pads[i][0], e.timeStamp); return; }
     }
-    if (Q && Q.opts && st.ph === "ask" && Q.opts[+e.key - 1]) choose(Q.opts[+e.key - 1]);
+    if (Q && Q.opts && !Q.cols && st.ph === "ask" && Q.opts[+e.key - 1]) choose(Q.opts[+e.key - 1]);
     else if (e.key === "Enter" && !(document.activeElement && document.activeElement.tagName === "BUTTON") && !$("nx").hidden && !$("nx").disabled) next();
     else if (e.key === "h" && !$("he").hidden) hear();
   });

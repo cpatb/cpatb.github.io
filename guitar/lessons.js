@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && typeof T === "undefined") globalThis.T = re
 // Kinds: try (tap the marked notes in order), tap (find one note), many (pick notes, then Done),
 //        pick (choose an answer), beat (tap a rhythm), echo (play back what you heard), real (your own guitar).
 const LESSONS = (() => {
-  const { STR, WAY, TWIN, SHAPE, midi, pc, name, above, notes, cells, role, eq, steps, list, slot } = T;
+  const { STR, WAY, TWIN, SHARP, SHAPE, midi, pc, name, above, notes, cells, role, eq, steps, list, slot, written, SCALE, major } = T;
   const cap = s => s[0].toUpperCase() + s.slice(1);
   const n = c => name(midi(c));
   const fr = k => k === 1 ? "one fret" : k + " frets";
@@ -167,6 +167,125 @@ const LESSONS = (() => {
     const a = is7 ? c + "maj7" : c, b = is7 ? c : c + "maj7";
     return { k: "pick", ear: 1, opts: [c, c + "maj7"], a, t: `${c} or ${c}maj7?`, x: "Listen to the chord.", hear: [strum(a, 3)], bad: () => `Here they are one after the other, ${a} first.`, badHear: [strum(a), strum(b, 3)], why: is7 ? `The ${above(c, 11)} is what makes it sound softer.` : `Just ${list(notes(c))}.`, after: { marks: chordMarks(a, x => role(a, x).note) } };
   };
+  // ---- string names
+  const PLAIN = ["E", "F", "G", "A", "B", "C", "D"];
+  const nextLetter = l => PLAIN[(PLAIN.indexOf(l) + 1) % 7];
+  const between = s => { const o = []; for (let l = nextLetter(n([s, 0])); l !== n([s + 1, 0]); l = nextLetter(l)) o.push(l); return o; };
+  const climb = s => [[s, 0], ...between(s).map(l => range().find(c => c[0] === s && n(c) === l)), [s + 1, 0]];
+  const skipped = s => {
+    const say = k => { const b = between(k); return b.length > 1 ? list(b) : `Only ${b[0]}`; }, all = [0, 1, 2, 3, 4].map(say), a = say(s), names = climb(s).map(n);
+    return {
+      k: "pick", plain: 1, t: `Which letters sit between the open ${STR[s]} and ${STR[s + 1]} strings?`, tip: "After G the alphabet starts over at A.", opts: all.filter(x => x !== a).slice(0, 3).concat(a).sort(), a,
+      bad: o => { const k = all.indexOf(o); return `${between(k).length > 1 ? o + " sit" : o + " sits"} between ${n([k, 0])} and ${n([k + 1, 0])}.`; },
+      why: `${names.join(", ")}. You fret ${list(between(s))}, then the next string takes over.`, pre: [], hear: climb(s).map(c => ({ c: [c], b: 1 })), after: { marks: climb(s).map(c => mark(c, n(c), c[1] ? "note" : "root")) }
+    };
+  };
+  const onward = (s, f) => {
+    const a = n([s, f]), b = nextLetter(a), open = [s + 1, 0];
+    return {
+      k: "tap", letters: 1, marks: [mark([s, f], a, "root")], t: `You're on ${a}. Where's the next letter?`, x: "Pick the one that's easiest to reach.", tip: `After ${a} comes ${b}.`, ok: c => midi(c) === midi(open),
+      bad: c => n(c) === b ? `That's ${b}, but it's ${midi(c) > midi(open) ? "higher" : "lower"} than the one right after this ${a}.` : `That's ${n(c)}. After ${a} comes ${b}.`,
+      why: c => c && !eq(c, open) ? `That works. The open ${STR[open[0]]} string is the same ${b}, and you don't have to slide up for it.` : `It's the open ${STR[open[0]]} string, so you don't have to slide up for it.`, pre: [{ c: [[s, f]], b: 2 }], hear: [{ c: [[s, f]], b: 1 }, { c: [open], b: 2 }]
+    };
+  };
+  const hand = s => {
+    const gap = T.OPEN[s + 1] - T.OPEN[s], open = [s + 1, 0];
+    return {
+      k: "tap", letters: 1, marks: Array.from({ length: gap - 1 }, (_, i) => mark([s, i + 1], String(i + 1))), t: "Your fingers cover these frets. Where is the very next note?", x: "Don't move your hand. The numbers are fingers.", tip: "It's on the next string.", ok: c => midi(c) === midi(open),
+      bad: c => midi(c) < midi(open) ? `That's ${n(c)}, lower than the note you need.` : `That's ${n(c)}. You skipped ${steps(midi(c) - midi(open))}.`,
+      why: c => (c && !eq(c, open) ? `It's ${n(open)}, but you had to move. The open ${STR[open[0]]} string is the same note. ` : `It's the open ${STR[open[0]]} string. `) + "The strings are spaced so a hand in one place can reach every note.", pre: [{ c: [[s, gap - 1]], b: 2 }], hear: Array.from({ length: gap }, (_, i) => ({ c: [[s, i]], b: 1 })).concat({ c: [open], b: 2 })
+    };
+  };
+  const letters = s => {
+    const names = climb(s).map(n), k = names.length;
+    return {
+      k: "pick", plain: 1, t: `Count the letters from ${names[0]} up to ${names[k - 1]}. How many?`, x: "Include both ends.", opts: ["2", "3", "4", "5"], a: String(k), bad: o => +o === k - 1 ? "Count the letter you start on too." : "Say them one at a time.",
+      why: `${names.join(" ")}. ${k === 4 ? "Four letters, so these strings are a fourth apart." : "Three letters, so these strings are a third apart. Every other pair is a fourth."}`
+    };
+  };
+  const LADDER = [[0, 0], [0, 1], [0, 3], [1, 0], [1, 2], [1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [4, 0], [4, 1], [4, 3], [5, 0], [5, 1], [5, 3]];
+
+  // ---- scales
+  const NTH = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
+  const nth = (r, i, tip) => {
+    const root = name(midi(r)), sc = major(root);
+    return {
+      k: "tap", letters: 1, marks: [mark(r, root, "root")], t: `Find the ${NTH[i]} note of ${root} major.`, tip: `Count ${root} as one. The steps are 2 2 1 2 2 2 1.`, ok: c => midi(c) === midi(r) + SCALE[i], name: c => above(root, (midi(c) - midi(r) + 120) % 12),
+      bad: c => {
+        const d = midi(c) - midi(r), k = SCALE.indexOf(d);
+        if (d < 0) return `That's ${n(c)}, lower than the root. Go up.`;
+        if (d === 0) return `That's ${root}, where you started. It counts as one.`;
+        if (d === 12) return `That's ${root} again, an octave up.`;
+        if (d > 12) return `That's ${above(root, d)}, more than an octave up.`;
+        return k < 0 ? `That's ${above(root, d)}, which isn't in ${root} major.` : `That's ${above(root, d)}, the ${NTH[k]} note.`;
+      },
+      why: `${sc.slice(0, i + 1).join(" ")}. ${i === 2 || i === 4 ? `That's where the name ${i === 2 ? "major third" : "fifth"} comes from.` : `It's ${SCALE[i]} half steps above ${root}.`}`, pre: [{ c: [r], b: 2 }], hear: SCALE.slice(0, i + 1).map((d, j) => ({ c: [at(midi(r) + d)], b: j === i ? 2 : .75 }))
+    };
+  };
+  const onScale = (root, i, opts) => {
+    const sc = major(root), up = SCALE[i] - SCALE[i - 1], a = sc[i], twin = a[1] === "b" ? SHARP[pc(a)] : a[1] === "#" ? TWIN[a] : "";
+    return {
+      k: "pick", plain: 1, t: `${root} major starts ${sc.slice(0, i).join(" ")}. What's next?`, tip: "The steps are 2 2 1 2 2 2 1.", opts, a,
+      bad: o => pc(o) === pc(a) ? `Right fret, wrong name. A scale uses each letter once, and the next letter here is ${a[0]}.` : `${sc[i - 1]} to ${o} is ${(pc(o) - pc(sc[i - 1]) + 12) % 12}. The pattern needs ${up} here.`,
+      why: `${sc[i - 1]} up ${steps(up)} is ${a}.${twin ? ` ${twin} is the same fret, but a scale uses each letter once.` : ""}`
+    };
+  };
+  const sharps = root => {
+    const sc = major(root), k = sc.filter(x => x[1] === "#").length;
+    return {
+      k: "pick", plain: 1, t: `How many sharps does ${root} major have?`, tip: `Walk up from ${root} in steps of 2 2 1 2 2 2 1.`, opts: ["0", "1", "2", "3"], a: String(k), bad: () => "Say each note out loud and use every letter once.",
+      why: `${sc.join(" ")}. ${k ? `Sheet music puts ${k > 1 ? `those ${k} sharps` : "that sharp"} at the start of every line, so nobody has to keep writing ${k > 1 ? "them" : "it"}.` : "No sharps and no flats."}`
+    };
+  };
+
+  // ---- sheet music
+  const low = w => range(1, 3).find(c => midi(c) === written(w));
+  const ltr = w => w.slice(0, -1);
+  const LINE = { "-7": "hangs under the third extra line", "-6": "is on the third extra line", "-5": "hangs under the second extra line", "-4": "is on the second extra line", "-3": "hangs under the first extra line", "-2": "is on the first extra line below", "-1": "hangs just under the staff", 0: "is on the bottom line", 1: "is in the bottom space", 2: "is on the second line", 3: "is in the second space", 4: "is on the middle line", 5: "is in the third space", 6: "is on the fourth line", 7: "is in the top space", 8: "is on the top line", 9: "sits on top of the staff" };
+  const spot = w => LINE["CDEFGAB".indexOf(w[0]) + 7 * +w.slice(-1) - 30];
+  const its = w => ("It " + spot(w)).replace("It is", "It's");
+  const lit = (w, on) => ({ n: w, d: "q", k: on ? "on" : "" });
+  const read = (w, tip, opts) => ({
+    k: "pick", plain: 1, n: 3, t: "What note is this?", tip, opts, a: ltr(w), staff: st => ({ notes: [lit(w, st.ph === "done")] }),
+    bad: o => { let d = PLAIN.indexOf(o) - PLAIN.indexOf(ltr(w)); d = d > 3 ? d - 7 : d < -3 ? d + 7 : d; return `${o} is ${Math.abs(d) === 1 ? "one step" : Math.abs(d) + " steps"} ${d > 0 ? "higher" : "lower"} on the staff.`; },
+    why: `${ltr(w)} ${spot(w)}.`, pre: [], after: { marks: [mark(low(w), ltr(w), "root")], hear: [{ c: [low(w)], b: 2 }] }
+  });
+  // From the staff to the neck. `key` is how many sharps (or flats, if negative) start the line.
+  const find = (w, tip, key = 0, hide) => {
+    const l = ltr(w), changed = (key > 0 ? ["F", "C", "G"] : ["B", "E"]).slice(0, Math.abs(key)).includes(l), full = changed ? l + (key > 0 ? "#" : "b") : l, m = written(full + w.slice(-1)), cell = range(1, 3).find(c => midi(c) === m);
+    return {
+      k: "tap", n: 3, letters: hide ? 0 : 1, staff: st => ({ key, notes: [lit(w, st.ph === "done")] }), t: "Play this note.", tip, ok: c => midi(c) === m, name: c => midi(c) % 12 === m % 12 ? full : n(c),
+      bad: c => changed && midi(c) % 12 === written(w) % 12 ? `That's plain ${l}. The ${key > 0 ? "sharp" : "flat"} at the start of the line changes every ${l}.`
+        : midi(c) % 12 === m % 12 ? `That's ${full} too, but ${Math.abs(midi(c) - m) > 12 ? "two octaves" : "an octave"} too ${midi(c) > m ? "high" : "low"}.` : `That's ${n(c)}. This note ${spot(w)}, so it's ${full}.`,
+      why: `${its(w)}, so it's ${full}. You'll find it at ${place(cell)}.`.replace("at the open", "on the open"), pre: [], hear: [{ c: [cell], b: 2 }]
+    };
+  };
+  const pickOne = (i, row) => ({
+    k: "pick", cols: 1, plain: 1, n: 3, t: `Tap the ${ltr(row[i])}.`, opts: row.map((_, j) => String(j)), a: String(i),
+    staff: st => ({ cols: st.ph === "ask", notes: row.map((w, j) => ({ n: w, d: "q", k: st.ph === "done" && j === i ? "on" : st.no.includes(String(j)) ? "off" : "" })) }),
+    bad: o => `That one is ${ltr(row[o])}. ${its(row[o])}.`, why: `${ltr(row[i])} ${spot(row[i])}.`, pre: [], after: { marks: [mark(low(row[i]), ltr(row[i]), "root")], hear: [{ c: [low(row[i])], b: 2 }] }
+  });
+  const LONG = { e: ["Half a beat", "filled in, with a flag", "an eighth note"], q: ["1 beat", "filled in, with a stem", "a quarter note"], h: ["2 beats", "hollow, with a stem", "a half note"], w: ["4 beats", "hollow, with no stem", "a whole note"] };
+  const howLong = d => ({
+    k: "pick", plain: 1, t: "How long does this note last?", tip: "Hollow lasts longer than filled in. No stem lasts longer still. A flag cuts the note in half.", opts: Object.values(LONG).map(x => x[0]), a: LONG[d][0], staff: st => ({ time: "44", notes: [{ n: "B4", d, k: st.ph === "done" ? "on" : "" }] }),
+    bad: o => `A note that long is ${Object.values(LONG).find(x => x[0] === o)[1]}.`, why: `It's ${LONG[d][1]}, so it's ${LONG[d][2]}.`
+  });
+  const count = i => {
+    const q = which(i), notes = [], ev = [];
+    for (let b = 0; b < 4; b++) if (q.rhythm[b * 2 + 1] !== ".") { notes.push({ n: "B4", d: "e", pair: 1 }, { n: "B4", d: "e" }); ev.push(.5, .5); } else { notes.push({ n: "B4", d: "q" }); ev.push(1); }
+    return {
+      k: "pick", plain: 1, t: "How do you count this bar?", x: "Two notes joined at the stems are eighth notes. Together they last one beat.", opts: q.opts, a: q.a, staff: () => ({ time: "44", notes }),
+      bad: o => o.includes("&") ? `That one splits beat ${o[o.indexOf("&") - 2]}. Find the joined pair.` : "That's four plain beats. One beat here is split in two.", why: `The pair is on beat ${i}, so you say ${i} and.`, pre: [], hear: ev.map(b => ({ c: [[4, 0]], b }))
+    };
+  };
+  const tune = (row, title) => ({
+    k: "echo", read: 1, n: 3, letters: 1, seq: row.map(low), marks: [], t: "Play what's written.", x: "Left to right, one note at a time.", staff: st => ({ notes: row.map((w, j) => lit(w, j < st.step || st.ph === "done")) }),
+    bad: (c, i) => midi(c) % 12 === written(row[i]) % 12 ? `That's ${n(c)}, but in the wrong octave.` : `That's ${n(c)}. Note ${i + 1} ${spot(row[i])}, so it's ${ltr(row[i])}.`, pre: [], hear: row.map((w, i) => ({ c: [low(w)], b: i === row.length - 1 ? 2 : 1 })), why: `${list(row.map(ltr))}. That's how ${title} starts.`
+  });
+  const SONG = [[["E5", "q"], ["E5", "q"], ["F5", "q"], ["G5", "q"], "|", ["G5", "q"], ["F5", "q"], ["E5", "q"], ["D5", "q"], "|"], [["C5", "q"], ["C5", "q"], ["D5", "q"], ["E5", "q"], "|", ["E5", "d"], ["D5", "e"], ["D5", "h"], "|"]];
+  const BEATS = { q: 1, h: 2, w: 4, e: .5, d: 1.5 };
+  const song = st => { let i = 0; return SONG.map((l, j) => ({ time: j ? "" : "44", notes: l.map(x => x === "|" ? x : { n: x[0], d: x[1], k: i++ === st.at ? "on" : "" }) })); };
+
   const loop = (list_, times = 4) => list_.flatMap(c => Array.from({ length: times }, () => ({ c: cells(c), b: 1, show: fingers(c), say: c })));
   const line = (a, lo) => a.map(([c, b]) => ({ c: [c], b, show: [mark(c, n(c), "root")] }));
   const B = (f, b = 1) => [[4, f], b];
@@ -196,6 +315,16 @@ const LESSONS = (() => {
       { id: "ac-all", v: ["G", "C", "E", "D", "A", "F"], q: x => allOf(x, 1) },
       { id: "ac-real", v: [1], q: () => ({ k: "real", letters: 1, t: "Tune your guitar this way", x: "Tune the low E with Tune up in the menu. Then match each pair: fret 5 against the next open string, or fret 4 on the G string.", bpm: 50, hear: [[0, 5], [1, 5], [2, 5], [3, 4], [4, 5]].flatMap(([s, f]) => [{ c: [[s, f]], b: 1, show: [mark([s, f], n([s, f]), "root")] }, { c: [[s + 1, 0]], b: 1, show: [mark([s, f], n([s, f])), mark([s + 1, 0], n([s + 1, 0]), "root")] }]) }) },
     ] },
+    { id: "names", n: "String names", q: "Why E A D G B E?", items: [
+      { id: "st-walk", v: [1], q: () => ({ k: "try", letters: 1, seq: LADDER.slice(0, 7), t: "Tap the letters in order.", x: "Say each one as you go.", why: "E F G, A B C, D. The strings are in alphabetical order. They skip the letters you can already fret on the string before." }) },
+      { id: "st-skip", h: 1, v: [1, 0, 2, 4, 3], q: skipped },
+      { id: "st-next", h: 1, v: [[0, 3], [1, 3], [2, 3], [4, 3]], q: ([s, f]) => onward(s, f) },
+      { id: "st-hand", v: [1, 0, 2, 3, 4], q: hand },
+      { id: "st-count", v: [0, 1, 3, 4], q: letters },
+      { id: "st-abc", v: [1], q: () => ({ k: "pick", plain: 1, t: "What if the strings were A B C D E F?", x: "How far would each string be from the next?", opts: ["1 or 2 frets", "3 or 4 frets", "5 frets", "7 frets"], a: "1 or 2 frets", tip: "Look at neighbors in the alphabet, like A and B.", bad: () => "A to B is 2 frets, and B to C is 1.", why: "Each string would repeat notes already under your first two fingers, and all six would span only 8 half steps. E to E spans 24." }) },
+      { id: "st-b", v: [1], q: () => ({ k: "pick", plain: 1, t: "If every pair were 5 frets apart, what would the top two strings be?", tip: "Go up 5 half steps from G, then 5 more.", opts: ["B and E", "C and E", "C and F", "D and G"], a: "C and F", bad: o => o === "B and E" ? "That's how it's tuned now, with G to B only 4 apart." : "Count 5 half steps up from G, then 5 more.", why: "E A D G C F. Lowering those two by a fret makes common chords easier to hold, and both outside strings become E." }) },
+      { id: "st-real", v: [1], q: () => ({ k: "real", letters: 1, n: 3, t: "Every letter, low to high", x: "Finger 1 takes fret 1, finger 2 takes fret 2 and finger 3 takes fret 3. Say each letter as you play it.", bpm: 76, hear: line(LADDER.map((c, i) => [c, i === LADDER.length - 1 ? 2 : 1])) }) },
+    ] },
     { id: "far", n: "Distance", q: "How far is it from the root?", items: [
       { id: "di-power", v: [1], q: () => ({ k: "try", letters: 1, seq: [[1, 3], [2, 5]], t: "Tap C, then go over one string and up two frets.", x: "The note you measure from is called the root.", why: "That's a fifth, 7 half steps. Root and fifth together make a power chord, which a lot of riffs are built on.", after: { hear: [{ c: [[1, 3], [2, 5]], b: 3 }] } }) },
       { id: "di-fifth", h: 1, v: [[0, 3], [1, 0], [0, 1], [1, 2], [2, 0], [0, 0]], q: r => interval(r, 7, "Over one string, up two frets.") },
@@ -205,6 +334,15 @@ const LESSONS = (() => {
       { id: "di-cross", v: [[3, 0], [3, 2], [3, 5]], q: r => interval(r, 4, "Everything on the B string sits one fret higher than the pattern.", `It's straight across. From G to B the strings are 4 half steps apart, and that is already a major third.`) },
       { id: "di-fifb", v: [[3, 2], [3, 0], [2, 0], [3, 1]], q: r => interval(r, 7, r[0] === 3 ? "Up two frets on most strings. Add one when you cross from G to B." : "Over one string, up two frets.") },
       { id: "di-real", v: [1], q: () => ({ k: "real", letters: 1, t: "A riff from root and fifth", x: "Let the open A ring and play the D string over it, fret 2 then fret 4. Blues and early rock songs use this one constantly.", bpm: 120, hear: [2, 2, 4, 4, 2, 2, 4, 4, 2].map((f, i) => ({ c: [[1, 0], [2, f]], b: i === 8 ? 3 : 1, show: [mark([1, 0], "A", "root"), mark([2, f], n([2, f]))] })) }) },
+    ] },
+    { id: "scale", n: "Scales", q: "Why these seven notes?", items: [
+      { id: "sc-c", v: [1], q: () => ({ k: "try", letters: 1, seq: [[1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [4, 0], [4, 1]], t: "Play C up to the next C.", x: "You've heard this one before.", why: "That's do re mi, the C major scale. There are 12 notes in all, and a major scale picks seven of them." }) },
+      { id: "sc-half", h: 1, v: [0, 1], q: i => ({ k: "pick", plain: 1, t: "Which of these steps in C major is only one fret?", tip: "Remember the two short gaps between letters.", opts: i ? ["A to B", "B to C", "D to E", "F to G"] : ["C to D", "D to E", "E to F", "G to A"], a: i ? "B to C" : "E to F", bad: o => `${o} is 2 frets.`, why: "From C the steps go 2 2 1 2 2 2 1. Start on any note and use those steps, and you get its major scale." }) },
+      { id: "sc-nth", h: 1, v: [[[1, 3], 2], [[1, 3], 4], [[0, 3], 2], [[1, 3], 3], [[0, 3], 4]], q: ([r, i]) => nth(r, i) },
+      { id: "sc-next", h: 1, v: [["G", 6, ["F", "F#", "G", "G#"]], ["D", 2, ["E", "F", "F#", "Gb"]], ["F", 3, ["A#", "B", "Bb", "C"]], ["A", 2, ["B", "C", "C#", "Db"]]], q: ([r, i, o]) => onScale(r, i, o) },
+      { id: "sc-nth2", v: [[[2, 0], 2], [[1, 0], 2], [[2, 0], 4], [[1, 0], 5], [[0, 0], 2]], q: ([r, i]) => nth(r, i) },
+      { id: "sc-many", v: ["G", "D", "C", "A"], q: sharps },
+      { id: "sc-real", v: [1], q: () => ({ k: "real", letters: 1, n: 3, t: "C major, up and back", x: "Keep your hand still and use one finger per fret, like before.", bpm: 84, hear: line([[1, 3], [2, 0], [2, 2], [2, 3], [3, 0], [3, 2], [4, 0], [4, 1], [4, 0], [3, 2], [3, 0], [2, 3], [2, 2], [2, 0], [1, 3]].map((c, i) => [c, i === 7 || i === 14 ? 2 : 1])) }) },
     ] },
     { id: "chords", n: "Chords", q: "Which notes are in it?", items: [
       { id: "ch-c", v: [1], q: () => ({ k: "try", letters: 1, seq: [[1, 3], [2, 2], [3, 0]], t: "Tap the root, the major third, then the fifth.", x: "You know these distances already.", why: "C, E and G make a C chord. The other two strings repeat C and E.", after: { marks: chordMarks("C", x => role("C", x).note), hear: [strum("C", 3)] } }) },
@@ -233,6 +371,21 @@ const LESSONS = (() => {
       { id: "rh-thumb", v: ["TFT.TFT.", "T.TFT.TF"], q: r => beat({ r, pads: ["Thumb", "Fingers"], bpm: 66, t: "Thumb on the beat, fingers between.", x: "This is how fingerpicking starts. Your thumb stays steady whatever your fingers do.", why: "On guitar, your thumb takes the low strings and your fingers take the high ones." }) },
       { id: "rh-real", v: [1], q: () => ({ k: "real", letters: 1, t: "Strum Em with the pattern", x: "Hold Em and play down, down up, up down up. Go as slow as you need to.", bpm: 72, marks: fingers("Em"), hear: [1, 2, 3, 4].flatMap(() => [[1, 0], [.5, 0], [1, 1], [.5, 1], [.5, 0], [.5, 1]].map(([b, up]) => ({ c: up ? cells("Em").slice(3) : cells("Em"), b, up, show: fingers("Em"), say: up ? "Up" : "Down" }))) }) },
     ] },
+    { id: "read", n: "Sheet music", q: "Which note is that?", items: [
+      { id: "rd-up", v: [1], q: () => ({ k: "try", n: 3, letters: 1, seq: [[3, 0], [3, 2], [4, 0], [4, 1], [4, 3]], t: "Tap G, A, B, C, D.", x: "Watch the staff as you play.", staff: st => ({ pad: 5, notes: ["G4", "A4", "B4", "C5", "D5"].slice(0, st.step).map(w => lit(w, 1)) }), why: "One letter up is one step up the staff, from line to space to line." }) },
+      { id: "rd-clef", h: 1, v: [["A4", ["A", "B", "F", "G"]], ["F4", ["A", "D", "E", "F"]], ["B4", ["A", "B", "C", "D"]], ["E4", ["C", "D", "E", "F"]]], q: ([w, o]) => read(w, "The curl of the clef wraps around the G line. Count from there.", o) },
+      { id: "rd-space", h: 1, v: [["C5", ["A", "C", "E", "F"]], ["E5", ["A", "C", "E", "F"]], ["A4", ["A", "C", "E", "F"]], ["F4", ["A", "C", "E", "F"]]], q: ([w, o]) => read(w, "From the bottom, the spaces spell F A C E.", o) },
+      { id: "rd-line", h: 1, v: [["D5", ["B", "D", "E", "G"]], ["G4", ["B", "D", "E", "G"]], ["B4", ["B", "D", "F", "G"]], ["F5", ["B", "D", "E", "F"]]], q: ([w, o]) => read(w, "From the bottom, the lines are E G B D F.", o) },
+      { id: "rd-pick", v: [[2, ["F4", "B4", "D5", "A4", "E5"]], [3, ["C5", "G4", "E5", "F5", "B4"]], [0, ["A4", "C5", "F4", "D5", "G4"]], [1, ["E5", "G4", "B4", "E4", "C5"]]], q: ([i, r]) => pickOne(i, r) },
+      { id: "rd-open", h: 1, v: ["G4", "B4", "E5", "D4"], q: w => find(w, "It's one of the open strings.") },
+      { id: "rd-find", v: ["C5", "A4", "F5", "D5", "E4", "G5", "F4"], q: w => find(w, "Name it first. Lines are E G B D F and spaces are F A C E.") },
+      { id: "rd-low", h: 1, v: ["A3", "C4", "E3", "G3", "B3"], q: w => { const q = find(w, "Keep counting down. The short lines carry on below the staff."); return { ...q, why: `${its(w)}, so it's ${ltr(w)}. Guitar music is written an octave higher than it sounds.` }; } },
+      { id: "rd-sharp", h: 1, v: [[1, "F5"], [2, "C5"], [-1, "B4"], [2, "F5"]], q: ([k, w]) => find(w, k > 1 ? "The sharps at the start cover every F and every C." : k > 0 ? "The sharp at the start sits on the F line. It covers every F." : "The flat at the start sits on the B line. It covers every B.", k) },
+      { id: "rd-long", h: 1, v: ["h", "q", "w", "e"], q: howLong },
+      { id: "rd-count", v: [2, 1, 3, 4], q: count },
+      { id: "rd-tune", v: [[["E5", "D5", "C5", "D5", "E5"], "Mary Had a Little Lamb"], [["C5", "E5", "F5", "G5"], "When the Saints Go Marching In"], [["C5", "D5", "E5", "C5"], "Frere Jacques"], [["C5", "D5", "E5", "G5", "G5"], "Oh! Susanna"]], q: ([r, t]) => tune(r, t) },
+      { id: "rd-real", v: [1], q: () => ({ k: "real", noNeck: 1, staff: song, t: "Read Ode to Joy", x: "It's all on the top two strings. Try it on your guitar before you press Play. A dot after a note makes it half as long again.", bpm: 84, hear: SONG.flat().filter(x => x !== "|").map((x, i) => ({ c: [low(x[0])], b: BEATS[x[1]], at: i })) }) },
+    ] },
     { id: "ear", n: "Ear", q: "Which note did you hear?", items: [
       { id: "ea-dir", v: [[[3, 0], [4, 1]], [[5, 0], [4, 3]], [[2, 2], [2, 3]], [[3, 2], [1, 0]], [[4, 1], [4, 0]], [[1, 3], [3, 0]]], q: ([a, b]) => ({ k: "pick", ear: 1, opts: ["Higher", "Lower"], a: midi(b) > midi(a) ? "Higher" : "Lower", t: "Is the second note higher or lower?", hear: [{ c: [a], b: 1.5 }, { c: [b], b: 2 }], bad: () => "Hum the first note, then slide to the second. Feel which way you go.", why: `${n(a)} ${midi(b) > midi(a) ? "up" : "down"} to ${n(b)}, ${steps(Math.abs(midi(b) - midi(a)))}.` }) },
       { id: "ea-home", v: [[45, [7, 4, 5, 2, 0], 1], [50, [7, 4, 5, 0, 2], 0], [48, [4, 2, 0, -1], 0], [52, [0, 4, 7, 2, 0], 1], [50, [4, 5, 4, 2, 0], 1]], q: ([r, p, d]) => ending(r, p, d) },
@@ -249,7 +402,9 @@ const LESSONS = (() => {
       { id: "mx-all", v: ["D", "B", "A", "F", "C"], q: x => allOf(x, 0) },
       { id: "mx-third", v: ["G", "D", "A", "E", "C"], q: thirdOf },
       { id: "mx-echo", v: [[[[2, 0], [3, 0], [4, 0], [3, 0], [4, 0]], "Amazing Grace"], [[[4, 1], [4, 3], [5, 0], [5, 3], [5, 3]], "Oh! Susanna"], [[[5, 0], [5, 0], [5, 1], [5, 3], [5, 3]], "Ode to Joy"]], q: ([s, t]) => echo(s, 0, t, 0) },
+      { id: "mx-read", v: ["D5", "F4", "A4", "C4", "G5", "B3"], q: w => find(w, "Lines are E G B D F and spaces are F A C E.", 0, 1) },
       { id: "mx-gone", v: ["D", "A", "Am", "E", "Dm"], q: missing },
+      { id: "mx-key", v: [[2, "C5"], [1, "F5"], [-1, "B4"]], q: ([k, w]) => find(w, "Look at what's next to the clef.", k, 1) },
       { id: "mx-strum", v: ["D.DUDUD.", "D.DU.UD.", "DUD.DUD."], q: r => beat({ r, pads: ["Down", "Up"], bpm: 88, t: "Strum this one.", x: "Down on the numbers, up on the ands.", why: "If that felt easy, try it on your guitar holding Em." }) },
       { id: "mx-name", v: [[[3, 0], [4, 3]], [[2, 0], [4, 3]], [[3, 2], [4, 2]], [[2, 2], [4, 5]]], q: ([r, c]) => bare(far(r, c)) },
       { id: "mx-major", v: ["Dm", "Am", "Em"], q: c => minorise(c, 0) },

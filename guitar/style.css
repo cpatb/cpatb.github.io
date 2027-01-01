@@ -37,6 +37,13 @@ details{margin-top:12px;color:var(--g);font-size:20px}#mn+details{margin-top:28p
 .fb i.next{animation:bl 1s steps(2,jump-none) infinite}@keyframes bl{to{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.fb i.next{animation:none}}
 
+/* Sheet music. With a staff on screen the neck shows fewer frets. */
+.staff{position:relative;max-width:400px;margin:0 auto 8px}.staff svg{display:block;width:100%}.staff text{font:25px/1 VT323,monospace}
+.staff .ln{fill:#8d8d8d}.staff .key,.staff .on{fill:var(--y)}.staff .off{fill:var(--r)}
+.cols button{position:absolute;top:0;height:100%;border:0;background:none;min-height:0;padding:0}.cols button:focus-visible{outline-offset:-3px}
+@media(hover:hover){.cols button:hover{background:#ffffff22}}
+.neck.with{--rh:clamp(36px,calc((100dvh - 366px - var(--staff))/var(--rows)),58px)}.staffed #say{min-height:82px}
+
 #say{min-height:108px;margin-bottom:10px}.pick #say{min-height:82px}#mv{display:block;color:var(--y);font-size:28px;line-height:1.1}
 #an{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}#an:empty{display:none}#an.wide{grid-template-columns:1fr}
 #an .y{background:var(--y);color:#000;border-color:var(--y);opacity:1}#an .n{border-color:var(--r);color:#ff8072;opacity:1}

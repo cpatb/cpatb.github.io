@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Guitar trainer</title>
-<meta name="description" content="Learn the fretboard, intervals, chords, rhythm and ear on a guitar neck you can tap.">
+<meta name="description" content="Learn the fretboard, scales, chords, rhythm, sheet music and ear training on a guitar neck you can tap.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -46,6 +46,7 @@
 
 <section id="s-play" hidden>
   <h2 id="nm"></h2><p class="gray" id="bl"></p><div id="dt" aria-hidden="true"></div>
+  <div id="sf" hidden></div>
   <div id="bd"></div>
   <div id="rh" hidden><div id="gr"></div><div id="pd"></div></div>
   <div id="say" aria-live="polite"><span id="mv"></span><span id="tx"></span></div>
@@ -55,6 +56,7 @@
 </main>
 <script src="theory.js"></script>
 <script src="sound.js"></script>
+<script src="staff.js"></script>
 <script src="lessons.js"></script>
 <script src="app.js"></script>
 </body>
