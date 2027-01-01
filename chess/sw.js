@@ -1,11 +1,5 @@
-// Change this version whenever any file changes.
-const V="chess-4";
-const F=["./","index.html","chess.js","openings.json","vt323.woff2","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
+const V="chess-5",F=["./", "index.html", "app.js", "chess.js", "openings.json", "vt323.woff2", "plex.woff2", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-180.png", "data/courses.json", "data/puzzles.json", "data/opuzzles.json", "data/book.json", "data/quiz.json", "engine/stockfish-19-lite-single.js", "engine/stockfish-19-lite-single.wasm"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("chess-")&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
-self.addEventListener("fetch",e=>{
-  if(e.request.method!=="GET"||new URL(e.request.url).origin!==location.origin)return;
-  // Page: newest version when online, saved copy when offline. Other files: saved copy first.
-  if(e.request.mode==="navigate")e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(V).then(x=>x.put("index.html",c))}return r}).catch(()=>caches.match("index.html")));
-  else e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));
-});
+self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==location.origin)return;
+e.respondWith(caches.open(V).then(async c=>{const r=await c.match(e.request,{ignoreSearch:true});if(r)return r;try{return await fetch(e.request)}catch(x){if(e.request.mode==="navigate")return c.match("index.html");throw x}}))});
