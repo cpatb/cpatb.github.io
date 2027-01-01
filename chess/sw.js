@@ -1,5 +1,5 @@
 // Change this version whenever any file changes.
-const V="chess-2";
+const V="chess-3";
 const F=["./","index.html","chess.js","openings.json","vt323.woff2","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith("chess-")&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
